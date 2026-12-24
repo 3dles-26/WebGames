@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>트리 밑 선물가게</title>
+<meta name="claude:search" content="크리스마스 트리 밑의 선물을 눌러 랜덤 선물을 얻고 팔아서 돈을 버는 클릭 게임입니다. 업그레이드, 자동으로 선물을 여는 요정, 선물 도감이 있고 마지막 목표는 황금별 구매입니다. 눈 내리는 밤 배경의 방치형 타이쿤 게임입니다.">
+<style>
+:root{--bg:#0f1b2d;--card:#1a2a42;--line:#31476a;--ink:#f4f1e8;--mute:#a9b7cc;--gold:#ffcd4d;--red:#d8434f;--green:#2f9e6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+body{overflow:hidden}
+header{position:fixed;z-index:5;left:0;right:0;top:0;padding:10px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.money{font-size:22px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums;background:#0d1628cc;border-radius:99px;padding:6px 14px}
+.menu{display:flex;gap:6px}
+.menu button{position:relative;width:44px;height:44px;border-radius:14px;background:#0d1628cc;font-size:24px}
+.menu button[aria-expanded=true]{background:var(--red)}
+.menu b{position:absolute;right:-4px;top:-4px;min-width:18px;height:18px;border-radius:99px;background:var(--red);border:2px solid var(--bg);font:700 10px/14px system-ui;padding:0 3px}
+.menu b:empty{display:none}
+.bar{position:fixed;z-index:5;left:12px;right:12px;top:68px;height:6px;background:#0d1628cc;border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}
+</style>
+<header><h1>트리 밑 선물가게</h1><div class="money" id="money" aria-live="polite">0원</div>
+<nav class="menu">
+<button data-tab="bag" aria-label="가방" title="가방">🎒<b id="nBag"></b></button>
+<button data-tab="shop" aria-label="업그레이드" title="업그레이드">⬆️<b id="nShop"></b></button>
+<button data-tab="dex" aria-label="도감" title="도감">📖</button>
+<button data-tab="set" aria-label="설정" title="설정">⚙️</button>
+</nav></header>
+<div class="bar" title="황금별 목표"><i id="goal"></i></div>
+
+<style>
+.scene{position:fixed;inset:0;overflow:hidden;background:linear-gradient(#0f1b33,#233d68);--h:min(calc(100vh - 110px),calc(100vw * 370 / 270));--h:min(calc(100dvh - 110px),calc(100vw * 370 / 270))}
+.ground{position:absolute;left:0;right:0;bottom:0;height:calc(var(--h) * .29 + 34px);background:linear-gradient(#e8eef6,#c3cfe2)}
+.moon{position:absolute;right:8%;top:96px;width:44px;height:44px;border-radius:50%;box-shadow:-12px 8px 0 0 #fff3c4;transform:scale(.9)}
+.treebox{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);height:var(--h);width:calc(var(--h) * 270 / 370)}
+.treebox>svg{position:absolute;inset:0;width:100%;height:100%}
+.flake{position:absolute;top:-10px;color:#fff;opacity:.7;pointer-events:none;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(105vh) translateX(30px)}}
+/* 화면 폭 전체를 쓰는 줄: 왼쪽부터 채우고 꽉 차면 아랫줄 */
+.presents{position:absolute;left:8px;right:8px;bottom:34px;--s:min(calc(var(--h) * .135),24vw);height:calc(var(--s) * 2);display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start}
+.gift{position:relative;width:var(--s);height:var(--s);flex:none}
+.gift svg{position:absolute;left:5%;bottom:0;width:90%;height:92%;filter:drop-shadow(0 4px 3px #0005);transition:transform .15s}
+.gift:not(:disabled):hover svg{transform:translateY(-4px) rotate(-4deg)}
+.gift:disabled{opacity:1}
+.gift.wait svg{opacity:.18;filter:grayscale(1)}
+.gift .t{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;color:#22334f;font-size:14px}
+.gift.pop svg{animation:pop .35s}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.15)}}
+.float{position:absolute;pointer-events:none;transform:translate(-50%,0);white-space:nowrap;padding:3px 10px;border-radius:99px;background:#0d1628ee;border:2px solid;font-weight:700;font-size:13px;animation:up 1.4s forwards;z-index:3}
+@keyframes up{15%{transform:translate(-50%,-20px)}80%{opacity:1}to{transform:translate(-50%,-60px);opacity:0}}
+.hint{position:absolute;left:0;right:0;bottom:0;min-height:34px;padding:7px 10px;background:#0009;color:#fff;text-align:center;font-size:13px;font-weight:600;pointer-events:none;transition:opacity .4s,visibility .4s}
+.hint.off{opacity:0;visibility:hidden}
+</style>
+<section class="scene">
+<div class="moon"></div><div class="sun"></div><div class="ground"></div>
+<div class="treebox" id="box">
+<svg viewBox="65 0 270 370" aria-hidden="true">
+<rect x="182" y="245" width="36" height="55" fill="#6b4329"/>
+<path d="M200 110 320 265H80Z" fill="#1f6b48"/><path d="M200 70 295 200H105Z" fill="#268057"/><path d="M200 38 268 135H132Z" fill="#2f9566"/>
+<path d="M150 118q55 28 100 3M125 184q75 38 150-2M105 242q95 40 190-3" fill="none" stroke="#ffd96b" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>
+<g fill="#e8505b"><circle cx="185" cy="90" r="7"/><circle cx="232" cy="178" r="8"/><circle cx="135" cy="246" r="8"/><circle cx="255" cy="248" r="8"/></g>
+<g fill="#64b5f6"><circle cx="220" cy="118" r="7"/><circle cx="163" cy="172" r="8"/><circle cx="200" cy="232" r="8"/></g>
+<path id="star" d="m200 10 8 18 20 2-15 13 5 20-18-11-18 11 5-20-15-13 20-2Z" fill="#ffcd4d" visibility="hidden"/>
+</svg>
+</div>
+<div class="presents" id="presents"></div>
+<div class="hint off" id="hint" role="status"></div>
+</section>
+
+<style>
+.veil{position:fixed;inset:0;z-index:4;background:#050a14aa;display:flex;justify-content:center;align-items:flex-end;padding:84px 10px 10px}
+.veil[hidden]{display:none}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;width:100%;max-width:460px;max-height:100%;display:flex;flex-direction:column}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.head h2{font-size:17px}
+.head button{width:36px;height:36px;border-radius:9px;background:var(--bg)}
+@media(min-width:700px){.veil{align-items:flex-start;justify-content:flex-end}}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.row .em{font-size:28px;width:36px;text-align:center}
+.row .info{flex:1;min-width:0}
+.row small{color:var(--mute);display:block}
+.btn{background:var(--green);padding:7px 12px;border-radius:8px;font-weight:700;white-space:nowrap}
+.btn.alt{background:var(--line)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.list{overflow-y:auto;min-height:0}
+.dex{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
+.dex div{border:2px solid var(--line);border-radius:10px;text-align:center;padding:6px 2px;font-size:11px;line-height:1.3}
+.dex span{font-size:26px;display:block}
+.empty{color:var(--mute);text-align:center;padding:30px 0}
+.btn.danger{background:var(--red)}
+.play{width:30px;height:30px;border-radius:50%;background:var(--gold);color:#22334f;font-size:13px;vertical-align:middle;margin-left:4px}
+#set{overflow-y:auto;min-height:0}
+.odds{padding:10px 0;border-bottom:1px solid var(--line)}
+.odds table{width:100%;border-collapse:collapse;margin:6px 0;text-align:right;font-variant-numeric:tabular-nums}
+.odds th,.odds td{padding:3px 4px}
+.odds th:first-child,.odds td:first-child{text-align:left;font-weight:700}
+.odds th small,.odds>small{display:block;color:var(--mute);font-weight:400}
+</style>
+<div class="veil" id="veil" hidden>
+<section class="panel" role="dialog" aria-modal="true" aria-labelledby="ttl">
+<div class="head"><h2 id="ttl"></h2><button id="close" aria-label="닫기">✕</button></div>
+<div class="list" id="view"></div>
+<div id="set" hidden>
+<div class="row"><span class="em">💵</span><span class="info"><b>총수입</b></span><b id="income"></b></div>
+<div class="row"><span class="em">🎁</span><span class="info"><b>연 선물</b></span><b id="openedN"></b></div>
+<div class="row"><span class="em">🔊</span><span class="info"><b>소리</b></span><button class="btn" id="snd"></button></div>
+<div class="odds"><b>📊 등급별 확률</b><table id="odds"></table><small>상자 이름 아래 숫자는 그 상자가 나올 확률이에요. 행운을 올리면 희귀 이상 확률이 올라가요.</small></div>
+<div class="row"><span class="em">🔄</span><span class="info"><b>초기화</b><small>처음부터 다시 시작해요</small></span><button class="btn danger" id="reset">초기화</button></div>
+</div>
+</section>
+</div>
+
+<style>
+.confirm{z-index:6;align-items:center!important;justify-content:center!important;padding:20px}
+.confirm .panel{max-width:300px;text-align:center;padding:20px}
+.confirm p{color:var(--mute);margin:6px 0 16px}
+.confirm .acts{justify-content:center;margin:0}
+.confirm .btn{flex:1;padding:10px}
+.confirm .yes{background:var(--red)}
+</style>
+<div class="veil confirm" id="ask" hidden>
+<section class="panel" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askD">
+<h2 id="askT">처음부터 다시 할까요?</h2>
+<p id="askD">돈, 가방, 업그레이드, 도감이 모두 지워져요.</p>
+<div class="acts"><button class="btn yes" id="yes">네</button><button class="btn alt" id="no">아니오</button></div>
+</section>
+</div>
+
+<style>
+.lyric{position:fixed;z-index:3;top:82px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);display:flex;gap:10px;align-items:center;background:#0009;border-radius:99px;padding:5px 6px 5px 14px;font-weight:700}
+.lyric[hidden]{display:none}
+.lyric button{flex:none;width:30px;height:30px;border-radius:50%;background:var(--gold);color:#22334f}
+</style>
+<div class="lyric" id="lyric" hidden><span>🎵 <span id="words"></span></span><button id="stop" aria-label="배경음악 정지">⏹</button></div>
+
+<style>
+.endbtn{position:fixed;z-index:3;top:82px;left:12px;height:40px;white-space:nowrap;padding:0 14px;border-radius:99px;background:var(--gold);color:#22334f;font-weight:800;box-shadow:0 0 18px #ffcd4d99}
+.ending{position:fixed;inset:0;z-index:10;background:#8a4b45;overflow:hidden}
+.ending[hidden],.endbtn[hidden],.clear[hidden]{display:none}
+.ending svg{width:100%;height:100%;overflow:visible}
+.ending{animation:show .8s}
+/* 엔딩 순서: 달이 지고 해가 뜸 → 눈이 그침 → 눈이 녹아 초록 땅 → 줌아웃 */
+.ground::after{content:"";position:absolute;inset:0;background:linear-gradient(#6cbb5a,#3f8a45);opacity:0}
+.melting .ground::after{opacity:1;transition:opacity 2s ease-in 6.5s}
+.flake{transition:opacity 1.5s}
+.melting .flake{opacity:0;transition-delay:5.6s}
+.melting header,.melting .bar,.melting .endbtn,.melting .lyric,.melting .hint{opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s}
+/* 좁은 화면: 엔딩 버튼과 곡명이 겹치지 않게 곡명은 오른쪽에 */
+@media(max-width:699px){body:has(.endbtn:not([hidden])) .lyric{left:auto;right:12px;transform:none;max-width:calc(100% - 154px);min-height:40px;font-size:12px;line-height:1.25}}
+/* 줌아웃 전: 달이 지고 해가 뜨며 하늘이 밝아짐 */
+.scene::before{content:"";position:absolute;inset:0;background:linear-gradient(#7cc4ff,#ffd9a8 85%);opacity:0}
+.melting .scene::before{opacity:1;transition:opacity 3.5s 1.8s}
+.melting .moon{transform:translateY(100vh) scale(.9);transition:transform 3s ease-in .4s}
+.sun{position:absolute;right:8%;top:100%;width:52px;height:52px;border-radius:50%;background:#ffd84d;box-shadow:0 0 30px 8px #ffd84d88}
+.melting .sun{top:96px;transition:top 3.2s ease-out 2.4s}
+.clear{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:20px;text-align:center;animation:show 1s}
+@keyframes show{from{opacity:0}}
+.clear div{background:#0d1628dd;border-radius:16px;padding:12px 22px}
+.clear h2{color:var(--gold);font-size:26px}
+.clear button{min-width:160px;padding:12px;border-radius:12px;background:var(--green);font-weight:800;font-size:17px}
+</style>
+<button class="endbtn" id="endbtn" hidden>🎬 엔딩 보기</button>
+<div class="ending" id="ending" hidden>
+<svg viewBox="0 0 400 600" aria-label="창밖에 해가 뜨는 방 안의 크리스마스 트리">
+<defs><clipPath id="pane"><rect x="26" y="150" width="128" height="180"/></clipPath></defs>
+<g id="cam">
+<rect x="-2000" y="-2000" width="4400" height="2500" fill="#8a4b45"/>
+<rect x="-2000" y="480" width="4400" height="2000" fill="#7a5236"/>
+<rect x="-2000" y="474" width="4400" height="10" fill="#5c3a26"/>
+<g clip-path="url(#pane)">
+<rect x="26" y="150" width="128" height="180" fill="#9fd4ff"/>
+<circle cx="92" cy="190" r="22" fill="#ffd84d"/>
+<path d="M20 305q40-35 75-8t65-10v50H20Z" fill="#4f9d5b"/>
+</g>
+<g fill="none" stroke="#f4ead8"><rect x="26" y="150" width="128" height="180" stroke-width="10"/><path d="M90 150v180M26 240h128" stroke-width="5"/></g>
+<rect x="16" y="330" width="148" height="12" rx="3" fill="#f4ead8"/>
+<g id="endtree" transform="translate(75 215) scale(.95)"></g>
+<g transform="translate(170 462)"><rect width="42" height="36" fill="#d8434f"/><rect x="17" width="8" height="36" fill="#ffd86b"/></g>
+<g transform="translate(305 470)"><rect width="34" height="30" fill="#3b82c4"/><rect x="13" width="8" height="30" fill="#fff"/></g>
+<g transform="translate(344 458)"><rect width="38" height="42" fill="#8e5bc0"/><rect x="15" width="8" height="42" fill="#ffe08a"/></g>
+</g>
+</svg>
+<div class="clear" id="clear" hidden>
+<div><h2>🎉 게임 클리어! 🎉</h2><p id="result"></p></div>
+<button id="endok">확인</button>
+</div>
+</div>
+
+<script>
+const R=[['흔함','#b8c4d6',60],['고급','#6fdc9a',26],['희귀','#64b5f6',10],['영웅','#c792ff',3.5],['전설','#ffcd4d',0.5]];
+const ITEMS=[
+['🧦','양말',0,5],['🍬','사탕',0,6],['🍪','쿠키',0,8],['✏️','연필',0,7],['🧼','비누',0,9],['🍊','귤 한 봉지',0,12],
+['🧣','목도리',1,20],['🧤','장갑',1,22],['📚','동화책',1,28],['🧩','퍼즐',1,30],['🍫','초콜릿 상자',1,35],
+['🧸','곰 인형',2,70],['🛹','스케이트보드',2,90],['🎸','기타',2,120],['🚲','자전거',2,150],
+['📷','카메라',3,300],['🎮','게임기',3,400],['💻','노트북',3,550],
+['💎','다이아몬드',4,1500],['👑','황금 왕관',4,2500],['🛷','산타의 썰매',4,4000],
+['💿','디스크 (Jingle Bells)',3,500],['📀','디스크 (We Wish You a Merry Christmas)',3,500]];
+// 디스크 번호 → 음원과 곡명
+const SONGS={
+ 21:{src:'audio/jingle.mp3',title:'Jingle Bells'},
+ 22:{src:'audio/wish.mp3',title:'We Wish You a Merry Christmas'}};
+const UP={
+ slot:{e:'🎁',n:'선물 자리',c:[150,450,1200,3000],d:l=>`선물 ${4+l}개`},
+ speed:{e:'⏱️',n:'빠른 배달',c:[100,250,600,1400,3200,7000],d:l=>`다시 채워지는 시간 ${(5-l*.65).toFixed(1)}초`},
+ luck:{e:'🍀',n:'행운',c:[200,500,1200,2800,6000,12000],d:l=>`희귀 선물 확률 +${l*25}%`},
+ price:{e:'💰',n:'흥정의 달인',c:[250,600,1300,2800,5500,10000,18000],d:l=>`판매가 +${l*15}%`},
+ elf:{e:'🧝',n:'요정 도우미',c:[500,1500,4000,9000,20000],d:l=>l?`${[4,3,2.2,1.5,1][l-1]}초마다 선물 자동 열기`:'선물을 대신 열어줘요'}};
+const STAR=50000, KEY='treeGiftShop1';
+const fresh=()=>({money:0,bag:{},seen:{},up:{slot:0,speed:0,luck:0,price:0,elf:0},opened:0,earned:0,won:false,mute:false});
+let S=fresh(), tab=null, gifts=[];
+const $=id=>document.getElementById(id);
+const won=n=>Math.floor(n).toLocaleString('ko-KR')+'원';
+const price=i=>Math.round(ITEMS[i][3]*(1+S.up.price*.15));
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+let ac;
+// 아래 안내 바: 메시지를 띄우고 5초 뒤에 숨김
+let hintTimer;
+function say(text){
+ const h=$('hint');h.textContent=text;h.classList.remove('off');
+ clearTimeout(hintTimer);hintTimer=setTimeout(()=>h.classList.add('off'),5000);
+}
+
+function beep(freqs){
+ if(S.mute)return;
+ try{ac=ac||new AudioContext();ac.resume();
+ freqs.forEach((f,k)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+k*.07;
+  o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)})}catch(e){}
+}
+
+let song=null;
+function stopSong(){
+ if(!song)return;
+ song.audio.pause();song=null;$('lyric').hidden=true;
+}
+function showTitle(){
+ $('words').textContent=SONGS[song.id].title;
+ $('lyric').hidden=false;
+}
+function playSong(i){
+ const same=song&&song.id===i;stopSong();
+ if(same)return;
+ if(S.mute){say('🔇 소리가 꺼져 있어요. 설정에서 켜 주세요.');return}
+ const audio=new Audio(SONGS[i].src);audio.loop=true;audio.volume=.6;
+ const mine=song={id:i,audio};
+ audio.play().then(()=>{if(song===mine)say(`🎵 ${ITEMS[i][1]} 배경음악 시작`)})
+  .catch(()=>{if(song!==mine)return;stopSong();say('노래를 재생하지 못했어요. 다시 눌러 주세요.');render()});
+ showTitle();
+}
+
+function weights(bonus){
+ const boost=(1+S.up.luck*.25)*bonus;
+ return R.map((r,i)=>i<2?r[2]:r[2]*boost);
+}
+function odds(){
+ const cols=BOXES.map(b=>{const w=weights(b[1]),sum=w.reduce((a,c)=>a+c);return w.map(x=>x/sum*100)});
+ return '<tr><th>등급</th>'+BOXES.map(b=>`<th>${b[0]}<small>${b[2]}%</small></th>`).join('')+'</tr>'
+  +R.map((r,i)=>`<tr><td style="color:${r[1]}">${r[0]}</td>${cols.map(c=>`<td>${c[i].toFixed(1)}%</td>`).join('')}</tr>`).join('');
+}
+
+function roll(bonus){
+ const w=weights(bonus);
+ let x=Math.random()*w.reduce((a,b)=>a+b), r=0;
+ while(x>=w[r]){x-=w[r];r++}
+ const pool=ITEMS.map((it,i)=>i).filter(i=>ITEMS[i][2]===r);
+ return pool[Math.random()*pool.length|0];
+}
+
+// [상자 이름, 희귀 배율, 등장 확률(%)]
+const BOXES=[['일반',1,88],['은빛',3,10],['황금',9,2]];
+const COL=[['#d8434f','#ffd86b'],['#3b82c4','#fff'],['#2f9e6b','#ffb3ba'],['#8e5bc0','#ffe08a'],['#e8833a','#fff4d6']];
+function makeGift(){
+ const el=document.createElement('button');el.className='gift';
+ const g={el,ready:0,type:0};
+ el.onclick=()=>open(g);
+ $('presents').appendChild(el);gifts.push(g);fill(g);
+}
+function fill(g){
+ const x=Math.random();
+ g.type=x<.02?2:x<.12?1:0;
+ const c=g.type===2?['#f2b705','#c0262f']:g.type===1?['#c9d6e8','#4a6fd6']:COL[Math.random()*COL.length|0];
+ g.ready=0;g.el.disabled=false;g.el.className='gift pop';
+ g.el.setAttribute('aria-label',['선물','은빛 선물','황금 선물'][g.type]+' 열기');
+ g.el.innerHTML=`<svg viewBox="0 0 60 60" preserveAspectRatio="xMidYMax meet"><rect x="8" y="24" width="44" height="33" rx="3" fill="${c[0]}"/><rect x="5" y="17" width="50" height="11" rx="3" fill="${c[0]}" stroke="#0003"/><rect x="26" y="17" width="8" height="40" fill="${c[1]}"/><path d="M30 17C20 1 8 14 30 17C52 14 40 1 30 17" fill="none" stroke="${c[1]}" stroke-width="4"/>${g.type?'<text x="10" y="14" font-size="14">✨</text><text x="44" y="46" font-size="12">✨</text>':''}</svg><span class="t"></span>`;
+}
+function open(g){
+ if(g.ready||ending)return;
+ const i=roll(BOXES[g.type][1]), [em,name,r]=ITEMS[i], isNew=!S.seen[i];
+ S.bag[i]=(S.bag[i]||0)+1;S.seen[i]=1;S.opened++;
+ const scene=document.querySelector('.scene'), b=scene.getBoundingClientRect(), q=g.el.getBoundingClientRect();
+ const f=document.createElement('div');f.className='float';
+ f.style.cssText=`left:${Math.min(b.width-90,Math.max(90,q.left+q.width/2-b.left))}px;top:${q.top-b.top-(gifts.indexOf(g)%2)*34}px;border-color:${R[r][1]}`;
+ f.textContent=`${em} ${name}${isNew?' · NEW!':''}`;
+ scene.appendChild(f);setTimeout(()=>f.remove(),1400);
+ if(r>=3)say(`🎉 ${R[r][0]} 등급! ${em} ${name} 획득!`);
+ beep(r>=3?[523,659,784,1047]:r===2?[523,784]:[660]);
+ g.ready=Date.now()+(5-S.up.speed*.65)*1000;
+ g.el.disabled=true;g.el.className='gift wait';
+ render();
+}
+
+function sell(i,n){
+ n=Math.min(n,S.bag[i]||0);if(!n)return 0;
+ const v=price(i)*n;S.bag[i]-=n;if(!S.bag[i])delete S.bag[i];
+ S.money+=v;S.earned+=v;return v;
+}
+// 특수 아이템: 노래가 있는 디스크
+const special=i=>!!SONGS[i];
+function sellMany(max,keepSpecial){
+ let v=0;Object.keys(S.bag).forEach(i=>{if(ITEMS[i][2]<=max&&!(keepSpecial&&special(i)))v+=sell(i,S.bag[i])});
+ if(v){beep([880,1175]);say(`💰 ${won(v)}에 팔았어요!`)}
+}
+
+function row(em,title,sub,btns,color){
+ return `<div class="row"><span class="em">${em}</span><span class="info"><b style="color:${color||'inherit'}">${title}</b><small>${sub}</small></span>${btns}</div>`;
+}
+let lastHtml='';
+function render(){
+ $('money').textContent=won(S.money);
+ $('goal').style.width=(S.won?100:Math.min(100,S.money/STAR*100))+'%';
+ $('star').setAttribute('visibility',S.won?'visible':'hidden');
+ $('endbtn').hidden=!S.won;
+ $('income').textContent=won(S.earned);
+ $('openedN').textContent=S.opened+'개';
+ $('snd').textContent=S.mute?'켜기':'끄기';
+ $('snd').previousElementSibling.previousElementSibling.textContent=S.mute?'🔇':'🔊';
+ if(tab==='set')$('odds').innerHTML=odds();
+ $('set').hidden=tab!=='set';$('view').hidden=tab==='set';
+ document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-expanded',b.dataset.tab===tab));
+ const cnt=Object.values(S.bag).reduce((a,b)=>a+b,0);
+ $('nBag').textContent=cnt?(cnt>99?'99+':cnt):'';
+ $('nShop').textContent=Object.entries(UP).some(([k,u])=>S.money>=u.c[S.up[k]])||(!S.won&&S.money>=STAR)?'!':'';
+ $('veil').hidden=!tab;
+ $('ttl').textContent={bag:'🎒 가방',shop:'⬆️ 업그레이드',dex:'📖 도감',set:'⚙️ 설정'}[tab]||'';
+ let h='';
+ if(!tab||tab==='set'){}else if(tab==='bag'){
+  const ids=Object.keys(S.bag).map(Number).sort((a,b)=>ITEMS[b][2]-ITEMS[a][2]||b-a);
+  const total=ids.reduce((s,i)=>s+price(i)*S.bag[i],0);
+  h=`<div class="acts"><button class="btn" data-a="all" ${ids.length?'':'disabled'}>전부 팔기 (${won(total)})</button><button class="btn alt" data-a="low" ${ids.some(i=>ITEMS[i][2]<2)?'':'disabled'}>흔함·고급만 팔기</button><button class="btn alt" data-a="keep" ${ids.some(i=>!special(i))?'':'disabled'}>특수 아이템 빼고 팔기</button></div>`;
+  h+=ids.length?ids.map(i=>{const [em,name,r]=ITEMS[i];const play=SONGS[i]?` <button class="play" data-a="play" data-i="${i}" aria-label="${song&&song.id===i?'정지':'재생'}">${song&&song.id===i?'⏹':'▶'}</button>`:'';return row(em,`${name} × ${S.bag[i]}${play}`,`${R[r][0]} · 개당 ${won(price(i))}`,`<button class="btn alt" data-a="one" data-i="${i}">1개</button><button class="btn" data-a="stack" data-i="${i}">모두</button>`,R[r][1])}).join(''):'<p class="empty">가방이 비었어요.<br>트리 밑 선물을 눌러보세요!</p>';
+ }else if(tab==='shop'){
+  h=row('⭐','크리스마스 황금별',S.won?'트리가 완성됐어요!':'최종 목표! 트리 꼭대기에 별을 달아요',`<button class="btn" data-a="star" ${S.won||S.money<STAR?'disabled':''}>${S.won?'완료':won(STAR)}</button>`,'#ffcd4d');
+  h+=Object.entries(UP).map(([k,u])=>{const l=S.up[k],c=u.c[l];return row(u.e,`${u.n} Lv.${l}`,u.d(l)+(c?` → ${u.d(l+1)}`:''),`<button class="btn" data-a="up" data-i="${k}" ${!c||S.money<c?'disabled':''}>${c?won(c):'최대'}</button>`)}).join('');
+ }else{
+  h=`<p style="margin-bottom:8px">모은 선물 ${Object.keys(S.seen).length} / ${ITEMS.length}</p><div class="dex">`+ITEMS.map((it,i)=>[...it,i]).sort((a,b)=>a[2]-b[2]).map(([em,name,r,,i])=>`<div style="border-color:${R[r][1]}"><span>${S.seen[i]?em:'❔'}</span>${S.seen[i]?name:'???'}<br>${R[r][0]}</div>`).join('')+'</div>';
+ }
+ // 바뀐 때만 다시 그려야 버튼을 누르는 도중에 사라지지 않음
+ if(h!==lastHtml){$('view').innerHTML=h;lastHtml=h}
+ save();
+}
+
+$('view').onclick=e=>{
+ const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
+ const {a,i}=b.dataset;
+ if(a==='play')playSong(+i);
+ if(a==='all')sellMany(4);
+ if(a==='low')sellMany(1);
+ if(a==='keep')sellMany(4,true);
+ if(a==='one'||a==='stack'){sell(i,a==='one'?1:1e9);beep([880,1175])}
+ if(a==='up'){const c=UP[i].c[S.up[i]];if(c&&S.money>=c){S.money-=c;S.up[i]++;if(i==='slot')makeGift();beep([440,660,880])}}
+ if(a==='star'&&!S.won&&S.money>=STAR){S.money-=STAR;S.won=true;tab=null;beep([523,659,784,1047,1319]);say(`🌟 축하해요! 선물 ${S.opened}개를 열고 황금별을 달았어요! 🌟`)}
+ if(song&&!S.bag[song.id])stopSong();
+ render();
+};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=tab===b.dataset.tab?null:b.dataset.tab;render();$('view').scrollTop=0});
+const shut=()=>{tab=null;render()};
+$('close').onclick=shut;
+$('veil').onclick=e=>{if(e.target.id==='veil')shut()};
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('ask').hidden)shut();else ask()});
+$('snd').onclick=()=>{S.mute=!S.mute;if(S.mute)stopSong();render()};
+let asking='reset', ending=false;
+const ask=kind=>{
+ $('ask').hidden=!kind;if(!kind)return;
+ asking=kind;const end=kind==='end';
+ $('askT').textContent=end?'엔딩을 볼까요?':'처음부터 다시 할까요?';
+ $('askD').textContent=end?'⚠️ 주의: 엔딩을 보면 게임이 초기화돼요. 돈, 가방, 업그레이드, 도감이 모두 지워져요.':'돈, 가방, 업그레이드, 도감이 모두 지워져요.';
+ $('yes').textContent=end?'예':'네';
+ $('no').focus();
+};
+function resetGame(){
+ stopSong();const m=S.mute;S=fresh();S.mute=m;elfAt=0;
+ $('presents').innerHTML='';gifts=[];for(let k=0;k<4;k++)makeGift();
+ document.querySelectorAll('.float').forEach(f=>f.remove());
+ say('선물을 눌러 열어보세요! 반짝이는 상자는 더 좋은 게 나와요.');
+ shut();
+}
+// 엔딩: 해가 뜸 → 눈이 그침 → 줌아웃 → 게임 클리어
+function playEnding(){
+ ending=true;shut();
+ document.body.classList.add('melting');
+ setTimeout(zoomOut,9000);
+}
+function zoomOut(){
+ const tree=document.querySelector('.treebox>svg').cloneNode(true), star=tree.querySelector('#star');
+ star.removeAttribute('id');star.setAttribute('visibility','visible');
+ $('endtree').innerHTML=tree.innerHTML;
+ $('result').textContent=`연 선물 ${S.opened}개 · 총수입 ${won(S.earned)}`;
+ $('clear').hidden=true;$('ending').hidden=false;
+ const dur=matchMedia('(prefers-reduced-motion:reduce)').matches?1:4000;
+ const clamp=x=>Math.min(1,Math.max(0,x)), ease=x=>x*x*(3-2*x);
+ let t0;
+ const step=now=>{
+  t0??=now;const t=clamp((now-t0)/dur);
+  const zoom=ease(t);
+  const sc=2-zoom, cx=265-65*zoom, cy=360-60*zoom;
+  $('cam').setAttribute('transform',`translate(200 300) scale(${sc}) translate(${-cx} ${-cy})`);
+  if(t<1)requestAnimationFrame(step);else{$('clear').hidden=false;beep([523,659,784,1047,784,1047]);$('endok').focus()}
+ };
+ requestAnimationFrame(step);
+}
+$('endbtn').onclick=()=>ask('end');
+$('reset').onclick=()=>ask('reset');
+$('no').onclick=()=>ask();
+$('ask').onclick=e=>{if(e.target.id==='ask')ask()};
+$('yes').onclick=()=>{ask();if(asking==='end')playEnding();else resetGame()};
+$('endok').onclick=()=>{document.body.classList.remove('melting');ending=false;$('ending').hidden=true;resetGame()};
+
+let elfAt=0;
+setInterval(()=>{
+ const now=Date.now();
+ gifts.forEach(g=>{if(g.ready){if(now>=g.ready)fill(g);else g.el.querySelector('.t').textContent=Math.ceil((g.ready-now)/1000)}});
+ if(!ending&&S.up.elf&&now>=elfAt){const g=gifts.find(g=>!g.ready);if(g){open(g);elfAt=now+[4,3,2.2,1.5,1][S.up.elf-1]*1000}}
+},100);
+
+for(let k=0;k<22;k++){const s=document.createElement('span');s.className='flake';s.textContent='•';
+ s.style.cssText=`left:${Math.random()*100}%;animation-duration:${5+Math.random()*7}s;animation-delay:-${Math.random()*10}s;font-size:${8+Math.random()*12}px`;
+ document.querySelector('.scene').appendChild(s)}
+
+function start(data){
+ let d=data&&data.S;
+ if(!d)try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ if(d)S=Object.assign(fresh(),d);
+ if(data&&data.tab)tab=data.tab;
+ for(let k=0;k<4+S.up.slot;k++)makeGift();
+ render();
+ say('선물을 눌러 열어보세요! 반짝이는 상자는 더 좋은 게 나와요.');
+}
+window.claude?.hot?.snapshot(()=>({S,tab}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
