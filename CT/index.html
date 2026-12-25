@@ -98,6 +98,9 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .dex span{font-size:26px;display:block}
 .empty{color:var(--mute);text-align:center;padding:30px 0}
 .btn.danger{background:var(--red)}
+.save{padding:10px 0;border-bottom:1px solid var(--line)}
+.save small{display:block;color:var(--mute)}
+.save textarea{width:100%;margin:6px 0;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:12px/1.4 ui-monospace,monospace;resize:vertical;word-break:break-all}
 .play{width:30px;height:30px;border-radius:50%;background:var(--gold);color:#22334f;font-size:13px;vertical-align:middle;margin-left:4px}
 #set{overflow-y:auto;min-height:0}
 .odds{padding:10px 0;border-bottom:1px solid var(--line)}
@@ -115,6 +118,15 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 <div class="row"><span class="em">🎁</span><span class="info"><b>연 선물</b></span><b id="openedN"></b></div>
 <div class="row"><span class="em">🔊</span><span class="info"><b>소리</b></span><button class="btn" id="snd"></button></div>
 <div class="odds"><b>📊 등급별 확률</b><table id="odds"></table><small>상자 이름 아래 숫자는 그 상자가 나올 확률이에요. 행운을 올리면 희귀 이상 확률이 올라가요.</small></div>
+<div class="save">
+<b>💾 계정 저장 / 불러오기</b>
+<small>저장 코드를 복사해 보관하면, 나중에 붙여 넣어 이어서 할 수 있어요.</small>
+<textarea id="code" rows="3" spellcheck="false" autocomplete="off" aria-label="저장 코드" placeholder="저장 코드를 만들거나 여기에 붙여 넣으세요"></textarea>
+<div class="acts"><button class="btn" id="export">저장 코드 만들기</button><button class="btn alt" id="import">불러오기</button></div>
+<div class="acts"><button class="btn" id="dl">⬇️ 다운로드</button><button class="btn alt" id="pick">📂 파일 선택</button></div>
+<input type="file" id="file" accept=".txt,text/plain" hidden>
+<small id="codeMsg" role="status"></small>
+</div>
 <div class="row"><span class="em">🔄</span><span class="info"><b>초기화</b><small>처음부터 다시 시작해요</small></span><button class="btn danger" id="reset">초기화</button></div>
 </div>
 </section>
@@ -379,13 +391,76 @@ $('close').onclick=shut;
 $('veil').onclick=e=>{if(e.target.id==='veil')shut()};
 addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('ask').hidden)shut();else ask()});
 $('snd').onclick=()=>{S.mute=!S.mute;if(S.mute)stopSong();render()};
-let asking='reset', ending=false;
+let asking='reset', ending=false, pending=null;
+// 저장 코드: CT. + 상태를 Base64로 바꾼 문자열 (예전 TREE1. 코드도 불러올 수 있음)
+const PREFIX='CT.';
+const makeCode=()=>PREFIX+btoa(JSON.stringify(S));
+// 알고 있는 항목만, 올바른 값일 때만 받아들임
+function readCode(text){
+ text=text.replace(/\s+/g,'');
+ const head=[PREFIX,'TREE1.'].find(h=>text.startsWith(h));
+ if(!head)return null;
+ let d;try{d=JSON.parse(atob(text.slice(head.length)))}catch(e){return null}
+ const num=n=>Number.isSafeInteger(n)&&n>=0, obj=o=>o&&typeof o==='object';
+ if(!obj(d)||!obj(d.bag)||!obj(d.seen)||!obj(d.up)||![d.money,d.opened,d.earned].every(num))return null;
+ const n=fresh();n.money=d.money;n.opened=d.opened;n.earned=d.earned;n.won=d.won===true;n.mute=d.mute===true;
+ for(const k in n.up){const v=d.up[k];if(!num(v)||v>UP[k].c.length)return null;n.up[k]=v}
+ ITEMS.forEach((it,i)=>{if(num(d.bag[i])&&d.bag[i])n.bag[i]=d.bag[i];if(d.seen[i])n.seen[i]=1});
+ return n;
+}
+function loadState(n){
+ stopSong();S=n;elfAt=0;
+ $('presents').innerHTML='';gifts=[];for(let k=0;k<4+S.up.slot;k++)makeGift();
+ document.querySelectorAll('.float').forEach(f=>f.remove());
+ $('code').value='';$('codeMsg').textContent='';
+ shut();say('💾 저장 코드를 불러왔어요!');
+}
+$('export').onclick=()=>{
+ const t=$('code');t.value=makeCode();t.select();
+ const manual=()=>$('codeMsg').textContent='코드를 만들었어요. 길게 누르거나 Ctrl+C로 복사해 주세요.';
+ try{navigator.clipboard.writeText(t.value).then(()=>$('codeMsg').textContent='✅ 저장 코드를 만들어 복사했어요.',manual)}catch(e){manual()}
+};
+// 다운로드: 아티팩트에서는 downloads 기능, 그 밖에서는 일반 링크 저장
+const FILE='savecode.CT.txt';
+const downloads=window.claude?.use?window.claude.use('downloads'):null;
+$('dl').onclick=async()=>{
+ const code=makeCode(), msg=t=>$('codeMsg').textContent=t;
+ $('code').value=code;
+ try{
+  if(window.claude?.use){
+   const d=await downloads;
+   if(!d){msg('⚠️ 여기서는 다운로드할 수 없어요. 코드를 직접 복사해 주세요.');return}
+   await d.save({filename:FILE,data:code});
+  }else{
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([code],{type:'text/plain'}));
+   a.download=FILE;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }
+  msg(`✅ ${FILE} 파일을 저장했어요.`);
+ }catch(e){msg(e?.code==='declined'?'다운로드를 취소했어요.':'⚠️ 다운로드하지 못했어요. 코드를 직접 복사해 주세요.')}
+};
+// 파일 선택: 파일의 코드를 읽어 확인창을 띄움
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ let text='';
+ try{if(f.size<100000)text=(await f.text()).trim()}catch(err){}
+ $('code').value=text;
+ if(!readCode(text)){$('codeMsg').textContent='⚠️ 저장 코드가 담긴 파일이 아니에요.';return}
+ $('import').click();
+};
+$('import').onclick=()=>{
+ pending=readCode($('code').value);
+ if(!pending){$('codeMsg').textContent='⚠️ 올바른 저장 코드가 아니에요. 코드 전체를 붙여 넣어 주세요.';return}
+ $('codeMsg').textContent='';ask('load');
+};
 const ask=kind=>{
  $('ask').hidden=!kind;if(!kind)return;
- asking=kind;const end=kind==='end';
- $('askT').textContent=end?'엔딩을 볼까요?':'처음부터 다시 할까요?';
- $('askD').textContent=end?'⚠️ 주의: 엔딩을 보면 게임이 초기화돼요. 돈, 가방, 업그레이드, 도감이 모두 지워져요.':'돈, 가방, 업그레이드, 도감이 모두 지워져요.';
- $('yes').textContent=end?'예':'네';
+ asking=kind;
+ const [title,desc,yes]={
+  end:['엔딩을 볼까요?','⚠️ 주의: 엔딩을 보면 게임이 초기화돼요. 돈, 가방, 업그레이드, 도감이 모두 지워져요.','예'],
+  reset:['처음부터 다시 할까요?','돈, 가방, 업그레이드, 도감이 모두 지워져요.','네'],
+  load:['저장 코드를 불러올까요?','지금 진행 상황은 저장 코드의 내용으로 바뀌어요.','네']}[kind];
+ $('askT').textContent=title;$('askD').textContent=desc;$('yes').textContent=yes;
  $('no').focus();
 };
 function resetGame(){
@@ -423,7 +498,7 @@ $('endbtn').onclick=()=>ask('end');
 $('reset').onclick=()=>ask('reset');
 $('no').onclick=()=>ask();
 $('ask').onclick=e=>{if(e.target.id==='ask')ask()};
-$('yes').onclick=()=>{ask();if(asking==='end')playEnding();else resetGame()};
+$('yes').onclick=()=>{ask();if(asking==='end')playEnding();else if(asking==='load')loadState(pending);else resetGame()};
 $('endok').onclick=()=>{document.body.classList.remove('melting');ending=false;$('ending').hidden=true;resetGame()};
 
 let elfAt=0;
