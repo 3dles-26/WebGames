@@ -1,8 +1,143 @@
 <!DOCTYPE html>
+<html lang="ko">
 <head>
-  <title>웹 게임</title>
-  <meta charset="UTF-8">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>게임 선택</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    padding: 25px;
+    margin: 0;
+    background: #f5f5f5;
+}
+
+h2 {
+    margin-bottom: 15px;
+}
+
+.search {
+    width: 100%;
+    max-width: 500px;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 15px;
+    margin-bottom: 20px;
+    outline: none;
+}
+
+.search:focus {
+    border-color: #4285f4;
+}
+
+.container {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fill, minmax(220px, 1fr));
+    gap: 15px;
+}
+
+.card {
+    display: block;
+    padding: 18px;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    text-decoration: none;
+    color: black;
+    transition: 0.15s;
+}
+
+.card:hover {
+    border-color: #4285f4;
+    background: #f8faff;
+    transform: translateY(-2px);
+}
+
+.card h3 {
+    margin: 0 0 10px;
+    font-size: 18px;
+}
+
+.card p {
+    margin: 0;
+    color: #666;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.no-result {
+    display: none;
+    color: #777;
+    padding: 20px 0;
+}
+</style>
 </head>
+
 <body>
-  <a href=CT/index.html>트리 밑 선물 가게</a>
+  
+<h2>게임 선택</h2>
+
+<input
+    type="text"
+    class="search"
+    id="search"
+    placeholder="게임 검색..."
+>
+
+<div class="container" id="container">
+
+    <a href="games/CT/index.html" class="card">
+        <h3>트리 밑 선물 가게</h3>
+        <p>트리 밑에 있는 선물들을 열고 팔아 돈을 버세요! 그리고 트리 위해 별을 장식하세요.</p>
+    </a>
+
+    <a href="games/TS/index.html" class="card">
+        <h3>기차 운전 게임</h3>
+        <p>기차를 운행해 보세요!</p>
+    </a>
+
+</div>
+
+<div class="no-result" id="noResult">
+    검색 결과가 없습니다.
+</div>
+
+<script>
+const search = document.getElementById("search");
+const cards = document.querySelectorAll(".card");
+const noResult = document.getElementById("noResult");
+
+search.addEventListener("input", () => {
+    const value = search.value.toLowerCase();
+    let count = 0;
+
+    cards.forEach(card => {
+        const title = card.querySelector("h3")
+            .textContent.toLowerCase();
+
+        const description = card.querySelector("p")
+            .textContent.toLowerCase();
+
+        const match =
+            title.includes(value) ||
+            description.includes(value);
+
+        card.style.display = match ? "block" : "none";
+
+        if (match) count++;
+    });
+
+    noResult.style.display =
+        count === 0 ? "block" : "none";
+});
+</script>
+
 </body>
+</html>
